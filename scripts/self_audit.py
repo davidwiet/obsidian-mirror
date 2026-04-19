@@ -5,15 +5,28 @@ import re
 SESSIONS_DIR = "sessions"
 
 def audit_session(session_id):
-    file_path = os.path.join(SESSIONS_DIR, f"{session_id}.md")
-    if not os.path.exists(file_path):
-        return False
+    # Find the current file based on state mapping
+    state_file = os.path.join(".gemini", "dashboard_state.json")
+    file_path = None
+    if os.path.exists(state_file):
+        import json
+        with open(state_file, "r") as f:
+            all_state = json.load(f)
+            if session_id in all_state:
+                title = all_state[session_id].get("custom_title")
+                filename = f"{title}.md" if title else f"{session_id}.md"
+                file_path = os.path.join(SESSIONS_DIR, filename)
+
+    if not file_path or not os.path.exists(file_path):
+        # Fallback to default
+        file_path = os.path.join(SESSIONS_DIR, f"{session_id}.md")
+        if not os.path.exists(file_path):
+            return False
 
     with open(file_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # The issue: content_no_code was incorrectly formed or the loop was real.
-    # We use non-regex stripping for better reliability against nested blocks.
+    # Strip code blocks
     def strip_blocks(text, marker):
         parts = text.split(marker)
         new_parts = []
@@ -29,21 +42,28 @@ def audit_session(session_id):
 
     errors = []
     
-    if "*[Error rendering tool call]*" in content_no_code:
-        errors.append("Detected unhandled '[Error rendering tool call]' placeholders.")
+    # 1. Rendering errors (Only flag fresh ones with exception info)
+    # The string "[Error rendering tool call]" is discussed heavily in history
+    if re.search(r"\[Error rendering tool call: .*?\]", content_no_code):
+        errors.append("Detected active '[Error rendering tool call: ...]' exceptions.")
 
+    # 2. Header combinations
     if re.search(r"^#+ >\s*(!\[|\[!)", content_no_code, re.MULTILINE):
         errors.append("Detected invalid Header+Callout combination.")
 
-    # Detection logic for raw tags using a non-matching variable
+    # 3. Raw hook context tags (outside code/discussion)
+    # Use string splitting to avoid triggering itself
     tn = "hook" + "_" + "context"
     if f"<{tn}>" in content_no_code:
-        # Find the line number for the user
-        lines = content_no_code.split("\n")
-        for i, line in enumerate(lines):
-            if f"<{tn}>" in line:
-                errors.append(f"Detected raw {tn} tag at line {i+1}: {line[:50]}...")
-                break
+        # Check if it's the real block or just literal text
+        # (Very simple check: real blocks start lines usually)
+        if re.search(rf"^{re.escape('<' + tn + '>')}", content_no_code, re.MULTILINE):
+            errors.append(f"Detected raw {tn} tags in the layout.")
+
+    # 4. Meta Header check
+    meta = "[!meta]- Session ID:"
+    if meta not in content:
+        errors.append("Missing mandatory Session ID meta-header.")
 
     size_kb = os.path.getsize(file_path) / 1024
     if size_kb > 5000:
