@@ -362,8 +362,9 @@ def handle_event(context):
 
     if event in ["SessionStart", "BeforeAgent", "AfterTool", "AfterAgent"]:
         if event in ["SessionStart", "BeforeAgent"]:
-            if os.path.exists(transcript_path) and os.path.getsize(transcript_path) > 100:
-                abs_file_path = os.path.join(cwd, output_path)
+            # AUTO-FOCUS: Trigger on new sessions or first prompt
+            if os.path.exists(transcript_path) and os.path.getsize(transcript_path) > 10:
+                abs_file_path = os.path.abspath(os.path.join(cwd, output_path))
                 encoded_path = urllib.parse.quote(abs_file_path)
                 uri = f"obsidian://open?path={encoded_path}"
                 
