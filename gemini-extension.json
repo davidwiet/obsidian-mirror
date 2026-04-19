@@ -1,0 +1,20 @@
+{
+  "name": "obsidian-mirror",
+  "version": "1.0.0",
+  "description": "Autonomous high-fidelity Markdown mirroring for Obsidian-based AI workflows.",
+  "author": "David Wietchner",
+  "hooks": [
+    {
+      "name": "obsidian-mirror-hook",
+      "type": "command",
+      "command": "python3 ${extensionDir}/scripts/session_manager.py",
+      "events": ["SessionStart", "BeforeAgent", "AfterTool", "AfterAgent"],
+      "timeout": 5000
+    }
+  ],
+  "files": [
+    "scripts/",
+    "SKILL.md",
+    "README.md"
+  ]
+}
